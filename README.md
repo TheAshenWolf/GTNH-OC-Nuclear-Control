@@ -1,0 +1,196 @@
+# Nuclear Control
+
+OpenComputers program for **vacuum reactors** ("vacnukes") in **GregTech: New Horizons 2.9+**.
+
+- **Racks of servers run the reactors**, one server per four. Each server swaps coolant and rods and protects its own reactors.
+- **One coordinator computer** reads the LSC and the vacuum freezer, decides how many reactors run, and shows everything on its screen and on AR glasses.
+
+Safety never depends on the coordinator or the network. Every server shuts its own reactors down on heat or coolant problems, even if it never hears from the coordinator again.
+
+## What it does
+
+- **One fixed layout.** Every reactor must match the vacuum reactor grid below. Anything else (a wrong item, a cell where a rod belongs, mixed fuels) is a **layout fault**: the reactor stops and nothing is moved automatically.
+- **Coolant first.** Cells are swapped with `transposer.swap`, so a coolant slot is never empty, before their durability drops below 30%. Hot cells go to the hot-coolant inventory, for the vacuum freezer. Each cell's wear rate is measured, and the next check is timed from it.
+- **Coolant problems stop the reactor:** an empty cell slot stops it at once, and so does a cell that can't be swapped before it would burn out.
+- **Fuel rods** are swapped when depleted, a few per loop, so a full 40-rod refuel never delays coolant work.
+- **Heat:**
+  - **Hot designs (MOX, HD Plutonium):** the preheated hull must never rise. Each reactor's steady heat is learned and saved. A rise of more than 30 heat units, or reaching 99.5%, trips the reactor, and it stays off until you reset it.
+  - **Cold designs:** they trip above 5% hull heat.
+- **Balancing:** the coordinator runs only as many reactors as the LSC needs, switching one at a time in a fixed order. Above 90% charge everything holds until 80%.
+- **If the coordinator goes silent,** workers keep their last orders for 5 minutes, then switch everything off.
+- **AR glasses HUD:**
+  - your LSC power bar
+  - a strip of reactor dots (top middle) with fuel % under each
+  - supply and balancing lines
+  - a blinking banner for the most important problem, also sent to you as a private chat message
+
+## The layout and supported designs
+
+```
+row 1: C R R R C R R C R       R = quad fuel rod (40)
+row 2: R R C R R R R C R       C = coolant cell  (14)
+row 3: C R R R R C R R R
+row 4: R R R C R R R R C       transposer slot = (row - 1) * 9 + column
+row 5: R C R R R R C R R
+row 6: R C R R C R R R C
+```
+
+The design is detected per reactor from its rods and cells (numbers from the GTNH wiki "Vacuum Reactor" page):
+
+| Design | Rod | Cell | Hull | Cell life | Servers needed for 16 reactors |
+| --- | --- | --- | --- | --- | --- |
+| Thorium | Thorium Fuel Rod (Quad) | He Coolant Cell (360k) | cold | 1770 s | 4 (could be 1) |
+| Uranium | Uranium Fuel Rod (Quad) | He Coolant Cell (360k) | cold | 442 s | 4 (could be 1) |
+| **MOX** | MOX Fuel Rod (Quad) | He Coolant Cell (360k) | **hot 99%** | 442 s | 4 (could be 1) |
+| HD Plutonium | HD Plutonium Fuel Rod (Quad) | Sp Coolant Cell (540k) | hot 99% | 664 s | 4 (could be 1) |
+| Excited Uranium | Ex Uranium Fuel Rod (Quad) | Sp Coolant Cell (1080k) | cold | 83 s | 4 |
+| The Core | The Core | Sp Coolant Cell (1080k) | cold | 15 s | 4 (the limit) |
+| The Core | The Core | Neutronium Heat Capacitor (1G) | cold | 13734 s | 4 (could be 1) |
+
+Every OpenComputers call to a reactor or transposer costs one game tick, so one server manages about 20 calls per second. Four reactors per server leaves room even for The Core.
+
+## Hardware
+
+### Each reactor (16 per block)
+
+```
+                 [ rods ]                 fresh quad rods in, depleted rods out
+                    |
+ [ fresh cells ] - TRANSPOSER - [ hot cells ]  -> vacuum freezer
+                    |
+            [ REACTOR CHAMBER ] - ADAPTER
+```
+
+- **One transposer** touching a reactor chamber and three inventories: rods, fresh cells, hot cells. Chests or ME interfaces work; avoid drawers and barrels.
+- **One adapter** touching the same reactor.
+- **Remove any old redstone control** from the reactors (LSC cut-off, timers). The program switches reactors itself, and a redstone signal would override it. A reactor that ignores the off command is reported on the screen.
+
+### Each rack (one per reactor block)
+
+- **Server rack** with **4 tier-3 servers**, one per four reactors. Each server has:
+  - tier-3 CPU and memory
+  - a hard disk prepared as below
+  - an EEPROM with the Lua BIOS
+  - a **wireless network card**
+
+  No component buses are needed: four reactors are 8 components plus about 5 for the server itself, and the CPU alone addresses 16.
+- **Each server's four reactors on their own cable,** leaving the rack from that server's side. In the rack's GUI, connect each server to a different side. Nothing else may touch that cable: everything on it counts toward the server's component limit, and a server with too many components refuses to run.
+
+### Coordinator (one for everything)
+
+- **Computer:** tier-3 case, CPU, memory and graphics card, a tier-3 screen with keyboard, a hard disk, and a **wireless network card**.
+- **Adapter on the LSC controller** (the MFU upgrade reaches up to 16 blocks).
+- **Adapter on the vacuum freezer controller.** Several freezers are fine.
+- **Glasses terminal** with your AR glasses linked to it. Another player can link to the same terminal.
+
+Tier-2 wireless cards reach 400 blocks. Racks further away (or in another dimension) need linked cards instead.
+
+## Installation
+
+The program is the `nc` folder. Every disk gets the whole folder; `nc-install` decides what the machine does.
+
+### 1. Get the folder onto one computer
+
+Copy `nc` to `/home/nc` on a computer's disk. The easiest way is through the world save: `saves/<world>/opencomputers/<disk address>/home/nc`. That computer can be the coordinator.
+
+### 2. Prepare the worker disks
+
+On that computer, for each server:
+
+1. Put a blank hard disk into the computer.
+2. Run `install` (OpenOS's installer) and pick the new disk, to put OpenOS on it.
+3. Find where the new disk is mounted with `ls /mnt`; each disk is listed by the start of its address.
+4. Run:
+
+       /home/nc/nc-install worker /mnt/1a2/
+
+   This copies the program and sets it to start at boot (as an OpenOS `rc` service, so it works without a screen).
+5. Take the disk out and put it into a server, together with an EEPROM and the wireless card.
+
+All worker disks are identical. On its first start, a worker finds its reactors by itself:
+
+- **Pairing:** it matches each transposer to the adapter on the same reactor. When reactors look identical, it switches them off and moves one rod out and back to tell them apart.
+- **Sides:** the rods, fresh-cell and hot-cell inventories are recognised from their contents.
+
+The result is saved, and pairing only runs again when the hardware changes. Reactors stay **off** until the coordinator answers.
+
+### 3. Set up the coordinator
+
+On the coordinator computer:
+
+    /home/nc/nc-install coordinator
+
+Then reboot. It starts with the wolf, listens for workers, and begins balancing.
+
+### 4. First-time checks in game
+
+A few things could not be verified outside the game. `nc-inspect` shows all of them without changing anything. Run it on a worker through a Terminal Server and Remote Terminal, or on any computer cabled to a reactor's transposer and adapter:
+
+- **The layout lines up.** `expected | found` must match, which proves the slot numbering.
+- **Items are recognised:** no `?` and no "unknown item". If one isn't, adjust the name patterns at the top of `lib/nc/design.lua`.
+- **Cells show a durability** percentage, not "no durability". Without it a worker can't run the reactor and reports a layout fault.
+- **`getSlotInfo(0,0)` names the top-left cell.** Automatic pairing relies on it.
+
+## Using it
+
+### Coordinator screen
+
+- A card per reactor: state, hull heat, fuel, coolant, stock.
+- **Click a card** to disable or enable that reactor; disabled reactors never run.
+- **A reactor in HEAT TRIP: click it twice within 5 s** to reset it. Check why it tripped first.
+- **Arrow keys** change page; **Q** quits. Workers then keep their last orders for 5 minutes before switching everything off.
+
+### HUD
+
+- **Dots:**
+  - grey: off (standby, power hold, disabled)
+  - green: running
+  - amber: needs attention (low stock, hull heat creeping up)
+  - red: fault, blinking when dangerous
+- **Number under a dot:** fuel % of its rods. While the hull heat is rising, it shows the heat in amber or red instead.
+- **Line 1:** running reactors, reactor EU/t, and how many reactors the load needs.
+- **Line 2:** fresh rods in stock and how long they last at the current burn rate, fresh cells, freezer state. Reactors that all report the same stock are counted as one shared (ME) inventory.
+- **Banner, in priority order:** worker offline, heat trip, coolant fault, layout fault, reactor offline, then maintenance on the LSC or vacuum freezer.
+
+### What the states mean
+
+| State | Meaning | What to do |
+| --- | --- | --- |
+| RUNNING / STANDBY | fine; standby = not needed right now | - |
+| NO RESERVE | fewer than 14 fresh cells; it won't start | check the freezer and the fresh-cell supply |
+| HEAT TRIP | hull rose above its steady heat, or reached the ceiling | find the cause, then double-click to reset |
+| COOLANT | a cell slot was empty, or a cell couldn't be swapped in time | refill fresh cells / empty the hot-cell inventory; clears by itself |
+| LAYOUT | contents don't match the grid, or an item isn't recognised | fix the reactor by hand; `nc-inspect` shows details |
+| OFFLINE | the adapter or transposer can't be reached | check the cable and the server |
+| LOST | the worker (server) stopped reporting | check the server |
+
+## Configuration
+
+Everything is in `nc/config.lua`, commented, and shared by workers and the coordinator. The settings you're most likely to change:
+
+- **Balancing:** `coordinator.stopAt` / `resumeAt`, `coordinator.balancer` (`"optimizer"` or `"threshold"`), `optimizer.targetPct`.
+- **Coordinator silence:** `worker.coordinatorTimeoutSeconds`, how long workers keep their orders without it.
+- **Coolant and heat:** `coolant.replaceBelowDurability` (0.30) and `heat.hotRiseTolerance` (30).
+- **HUD:** everything under `hud`. The power bar options match GTNH-PowerDisplay's `config.lua`.
+
+Change the config on every disk, then restart the machines.
+
+## Files
+
+| File | |
+| --- | --- |
+| `nc-worker.lua` | worker (started by the rc service) |
+| `nc-coordinator.lua` | coordinator (started from `/home/.shrc`) |
+| `nc-install.lua` | sets a disk up as worker or coordinator |
+| `nc-inspect.lua` | read-only check of what a worker sees |
+| `config.lua` | settings |
+| `lib/nc/design.lua` | the layout grid and the designs table |
+| `worker-pairing.lua`, `worker-heat.lua` | written by a worker: its pairing and learned hull heat |
+| `coordinator-fleet.lua` | written by the coordinator: worker order (edit to reorder reactors) and disabled reactors |
+| `nc.log` | log |
+
+The `hud.lua` and `config.lua` in the repository root are the plain power display (GTNH-PowerDisplay with mirroring and net rate). They're separate from this program.
+
+## Credits
+
+The HUD power bar is based on [GTNH-PowerDisplay](https://github.com/DylanTaylor1/GTNH-PowerDisplay) by DylanTaylor1 (MIT). Layout and design data are from the GTNH wiki's Vacuum Reactor page.
