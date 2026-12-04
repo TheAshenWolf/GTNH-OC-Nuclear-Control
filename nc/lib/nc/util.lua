@@ -73,12 +73,12 @@ function util.padLeft(text, width)
   return string.rep(" ", width - length) .. text
 end
 
-local SI_PREFIXES = { { 1e18, "E" }, { 1e15, "P" }, { 1e12, "T" }, { 1e9, "G" }, { 1e6, "M" }, { 1e3, "k" } }
+local SI_PREFIXES = { { 1e18, "E" }, { 1e15, "P" }, { 1e12, "T" }, { 1e9, "G" }, { 1e6, "M" }, { 1e3, "K" } }
 
--- 1234567 -> "1.23M"
+-- Same style as GTNH-PowerDisplay: 1234567 -> "1.2M", 260631 -> "260.6K", 950 -> "950".
 function util.si(number, digits)
   number = tonumber(number) or 0
-  digits = digits or 2
+  digits = digits or 1
   local magnitude = math.abs(number)
   for _, prefix in ipairs(SI_PREFIXES) do
     local factor, symbol = prefix[1], prefix[2]
@@ -86,8 +86,7 @@ function util.si(number, digits)
       return string.format("%." .. digits .. "f%s", number / factor, symbol)
     end
   end
-  if magnitude == math.floor(magnitude) then return string.format("%d", number) end
-  return string.format("%." .. digits .. "f", number)
+  return string.format("%d", math.floor(number + 0.5))
 end
 
 function util.pct(fraction, digits)

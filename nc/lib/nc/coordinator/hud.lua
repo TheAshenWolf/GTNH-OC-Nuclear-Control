@@ -342,8 +342,9 @@ function Hud:updateStrip(glass, app)
   local totals = app:totals()
   local info = app.balancer.info or {}
   local line1 = string.format("%d/%d running  %s EU/t", totals.running, totals.total, util.si(totals.eu))
-  if info.reactorsNeeded then
-    line1 = line1 .. string.format("  need %.1f -> %d", info.reactorsNeeded, info.targetCount or 0)
+  if info.neededEU then
+    local target = info.targetCount or 0
+    line1 = line1 .. string.format("  need %s EU/t -> %d reactor%s", util.si(info.neededEU), target, target == 1 and "" or "s")
   elseif info.note then
     line1 = line1 .. "  " .. info.note
   end

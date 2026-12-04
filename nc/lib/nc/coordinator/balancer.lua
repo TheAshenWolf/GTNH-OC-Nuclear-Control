@@ -113,8 +113,7 @@ function Balancer:decide(views, lsc, hold, now)
       self.lastChange = now
     end
   end
-  self.info = { neededEU = neededEU, targetCount = targetCount, running = #selected,
-                reactorsNeeded = typical > 0 and neededEU / typical or nil }
+  self.info = { neededEU = neededEU, targetCount = targetCount, running = #selected }
   self.selected = setOf(selected)
   return self.selected
 end

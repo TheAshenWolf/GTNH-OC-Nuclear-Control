@@ -253,8 +253,9 @@ function UI:batteryLine(controller)
     local balancerInfo = controller.balancer.info
     if balancerInfo then
       if balancerInfo.neededEU then
-        info = info .. string.format("  need %s EU/t -> %d reactors",
-          util.si(balancerInfo.neededEU), balancerInfo.targetCount or 0)
+        local target = balancerInfo.targetCount or 0
+        info = info .. string.format("  need %s EU/t -> %d reactor%s",
+          util.si(balancerInfo.neededEU), target, target == 1 and "" or "s")
       elseif balancerInfo.note then
         info = info .. "  " .. balancerInfo.note
       end
