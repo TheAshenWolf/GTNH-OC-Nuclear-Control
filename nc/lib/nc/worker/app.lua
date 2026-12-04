@@ -11,11 +11,14 @@ local config = require("nc.config")
 local protocol = require("nc.protocol")
 local pairing = require("nc.worker.pairing")
 local Reactor = require("nc.worker.reactor")
+local Updater = require("nc.worker.updater")
 
 local App = {}
 App.__index = App
 
 local HEAT_STATE = "worker-heat"
+-- The coordinator this worker takes orders from; only it may send program updates.
+local COORDINATOR_STATE = "worker-coordinator"
 local RESET_MEMORY = 50
 
 function App.new(cfg)
@@ -34,6 +37,9 @@ function App.new(cfg)
   self.resetsSeen, self.resetOrder = {}, {}
   self.allowed = {}
   self.lastCommandAt = nil
+  self.coordinatorAddress = (config.loadState(cfg.dir, COORDINATOR_STATE) or {}).address
+  self.updater = Updater.new(cfg.dir)
+  self.reboot = function() computer.shutdown(true) end
   self.nextStatusAt = 0
   self:setupReactors()
   return self
@@ -149,11 +155,18 @@ function App:sendStatus(now)
   if not ok then self:emit("warn", "status not sent: " .. tostring(err)) end
 end
 
-function App:onMessage(message, now)
+-- `sender` is the modem address the message came from.
+function App:onMessage(message, now, sender)
   if message.kind == "command" then
     self.lastCommandAt = now
+    if sender and sender ~= self.coordinatorAddress then
+      self.coordinatorAddress = sender
+      config.saveState(self.cfg.dir, COORDINATOR_STATE, { address = sender })
+    end
     local mine = type(message.workers) == "table" and message.workers[self.address]
     self.allowed = (mine and type(mine.allowed) == "table") and mine.allowed or {}
+  elseif message.kind == "update" then
+    self:onUpdate(message, sender)
   elseif message.kind == "reset" and message.worker == self.address and message.id
       and not self.resetsSeen[message.id] then
     -- Resets are broadcast a few times; apply each id once.
@@ -162,6 +175,24 @@ function App:onMessage(message, now)
     if #self.resetOrder > RESET_MEMORY then self.resetsSeen[table.remove(self.resetOrder, 1)] = nil end
     local reactor = self.reactors[message.reactor]
     if reactor then reactor:resetHeat() end
+  end
+end
+
+-- A program update from nc-push: stage, install, report, restart.
+function App:onUpdate(message, sender)
+  local ok, result = pcall(self.updater.handle, self.updater, message, sender, self.coordinatorAddress)
+  if not ok then result = { ok = false, text = "update error: " .. tostring(result) } end
+  if not result then return end
+  self:emit(result.ok and "info" or "warn", "program update: " .. result.text)
+  if self.modem then
+    protocol.broadcast(self.modem, self.cfg, {
+      kind = "updateResult", id = message.id, worker = self.address, name = self.name, ok = result.ok, text = result.text,
+    })
+  end
+  if result.restart then
+    util.log("INFO", "program updated - restarting")
+    self:shutdownAll("updating")
+    self.reboot()
   end
 end
 

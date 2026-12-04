@@ -24,16 +24,21 @@ local function runOnce()
       app:tick(loopStart)
       app.loopTime = util.now() - loopStart
       local deadline = loopStart + cfg.worker.loopSeconds
+      -- Every queued message is handled before the next loop, also when the loop ran long:
+      -- one per loop would let commands pile up and the reactors follow old ones.
+      local signal
       repeat
-        local signal, _, _, port, _, payload = event.pull(math.max(0.05, deadline - util.now()))
+        -- modem_message: name, receiver, sender, port, distance, payload
+        local _, sender, port, payload
+        signal, _, sender, port, _, payload = event.pull(math.max(0, deadline - util.now()))
         if signal == "modem_message" and port == cfg.network.port then
           local message = protocol.decode(payload)
-          if message then app:onMessage(message, util.now()) end
+          if message then app:onMessage(message, util.now(), sender) end
         elseif signal == "interrupted" or signal == "nc_stop" then
           -- nc_stop comes from "rc nc_worker stop".
           stopRequested = true
         end
-      until stopRequested or util.now() >= deadline
+      until stopRequested or (signal == nil and util.now() >= deadline)
     end
   end
   local ok, err = xpcall(loop, debug.traceback)

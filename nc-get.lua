@@ -3,10 +3,13 @@
 --   nc-get                         download or update the program in /home/nc/
 --   nc-get worker /mnt/1a2/        update, then nc-install worker /mnt/1a2/
 --   nc-get coordinator             update, then set this computer up as the coordinator
+--   nc-get push                    update, then send the program to every worker over the network
+--                                  (on the coordinator, with the coordinator program stopped)
 --
 -- Options:
 --   --branch=name   download another branch (default: development)
 --   -c              replace config.lua with the repository's; normally your edited one is kept
+--   --config        with push: send this computer's config.lua to the workers too
 --
 -- Needs an internet card. Nothing is written until every file has downloaded.
 -- First time, put this file into /home/bin/ (on the PATH, so it runs as plain "nc-get"):
@@ -26,8 +29,8 @@ local args, options = shell.parse(...)
 local ownPath = os.getenv("_") and shell.resolve(os.getenv("_"))
 
 local role, targetRoot = args[1], args[2]
-if role and role ~= "worker" and role ~= "coordinator" then
-  print("Usage: nc-get [worker|coordinator [target disk root]] [--branch=name] [-c]")
+if role and role ~= "worker" and role ~= "coordinator" and role ~= "push" then
+  print("Usage: nc-get [worker|coordinator [target disk root] | push [--config]] [--branch=name] [-c]")
   return
 end
 if not component.isAvailable("internet") then
@@ -153,8 +156,14 @@ if newSelf and newSelf ~= "" then writeFile(ownPath, newSelf) end
 print("Downloaded " .. fileCount .. " files to " .. INSTALL_DIR)
 if keptConfig then print("Kept your config.lua (nc-get -c replaces it with the repository's).") end
 
--- 4. Optionally set up a disk.
-if role then
+-- 4. Optionally send it to the workers, or set up a disk.
+if role == "push" then
+  if options.config then
+    shell.execute(INSTALL_DIR .. "nc-push.lua", nil, "--config")
+  else
+    shell.execute(INSTALL_DIR .. "nc-push.lua")
+  end
+elseif role then
   local installArgs = { role }
   if targetRoot then installArgs[2] = targetRoot end
   shell.execute(INSTALL_DIR .. "nc-install.lua", nil, table.unpack(installArgs))

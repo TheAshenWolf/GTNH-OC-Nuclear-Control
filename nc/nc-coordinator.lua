@@ -82,13 +82,16 @@ local function mainLoop()
     pcall(hud.update, hud, app, loopStart)
     ui:render(app)
     local deadline = loopStart + cfg.coordinator.loopSeconds
+    -- Every queued signal is handled before the next loop, also when the loop ran long.
+    local signalName
     repeat
       -- modem_message: name, receiver, sender, port, distance, payload
       -- touch:         name, screen, column, row, button, player
       -- key_down:      name, keyboard, char, code, player
-      local signalName, address, third, fourth, fifth, sixth = event.pull(math.max(0.05, deadline - util.now()))
+      local address, third, fourth, fifth, sixth
+      signalName, address, third, fourth, fifth, sixth = event.pull(math.max(0, deadline - util.now()))
       if signalName and handleSignal(signalName, address, third, fourth, fifth, sixth) then ui:render(app) end
-    until not running or util.now() >= deadline
+    until not running or (signalName == nil and util.now() >= deadline)
   end
 end
 

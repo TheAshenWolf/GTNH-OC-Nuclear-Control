@@ -142,7 +142,14 @@ Then reboot. It listens for workers, and begins balancing.
 
 ### Updating
 
-Push to GitHub, then on the install computer run `nc-get worker /mnt/…` for each worker disk (servers have no internet card, so their disks go back through the install computer) and `nc-get coordinator` on the coordinator. Learned state (pairing, hull heat, fleet order) stays on each disk.
+Push to GitHub, then on the coordinator stop the program (Q) and run:
+
+    nc-get push
+
+It updates the coordinator's own copy, then sends the program to every worker over the network. Each worker stages the files, installs them only when all arrived complete, and restarts; `nc-push` lists which worker answered and how. Then reboot the coordinator. Workers keep their own `config.lua`; `nc-get push --config` sends the coordinator's to all of them. `/home/nc/nc-push` sends what is already in `/home/nc` without downloading. Learned state (pairing, hull heat, fleet order) stays on each disk.
+
+A worker only takes an update from the coordinator it gets its orders from (remembered in `worker-coordinator.lua`). A worker installed before network updates existed ignores it: update that disk once by hand, through the install computer with `nc-get worker /mnt/…`.
+
 
 GitHub caches raw files for a few minutes, so an update pushed just now may still download the previous version.
 
@@ -199,7 +206,7 @@ Everything is in `nc/config.lua`, commented, and shared by workers and the coord
 - **Coolant and heat:** `coolant.replaceBelowDurability` (0.30) and `heat.hotRiseTolerance` (30).
 - **HUD:** everything under `hud`. The power bar options match GTNH-PowerDisplay's `config.lua`.
 
-Change the config on every disk, then restart the machines.
+Change the config on the coordinator and send it with `nc-get push --config` (or `/home/nc/nc-push --config`), or change it on every disk by hand, then restart the machines.
 
 ## Files
 
@@ -210,9 +217,10 @@ Change the config on every disk, then restart the machines.
 | `nc-install.lua` | sets a disk up as worker or coordinator |
 | `files.lua` | every file of the program; `nc-get` downloads exactly these, so add new files here |
 | `nc-inspect.lua` | read-only check of what a worker sees |
+| `nc-push.lua` | sends the program to the workers over the network (run on the coordinator) |
 | `config.lua` | settings |
 | `lib/nc/design.lua` | the layout grid and the designs table |
-| `worker-pairing.lua`, `worker-heat.lua` | written by a worker: its pairing and learned hull heat |
+| `worker-pairing.lua`, `worker-heat.lua`, `worker-coordinator.lua` | written by a worker: its pairing, learned hull heat, and the coordinator it follows |
 | `coordinator-fleet.lua` | written by the coordinator: worker order (edit to reorder reactors) and disabled reactors |
 | `nc.log` | log |
 
