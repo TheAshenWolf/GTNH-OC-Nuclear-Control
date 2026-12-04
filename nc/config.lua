@@ -126,7 +126,6 @@ return {
     perPage = 16,
     autoPageSeconds = 0,
     beepOnCritical = true,
-    splashSeconds = 3,
     maxEvents = 60,
     useBuffer = true,
   },

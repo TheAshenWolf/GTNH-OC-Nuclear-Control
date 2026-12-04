@@ -2,7 +2,6 @@
 -- warnings / events panel and a touch footer.
 local component = require("component")
 local util = require("nc.util")
-local wolf = require("nc.wolf")
 
 local UI = {}
 UI.__index = UI
@@ -136,29 +135,8 @@ end
 function UI:splash(version)
   self:useBuffer(false)
   self:clear()
-  local art = (self.height >= 40 and self.width >= 60) and wolf.big or wolf.small
-  local artRows = #art.lines
-  local top = math.max(1, math.floor((self.height - (artRows + 7)) / 2) + 1)
-  local left = centeredColumn(self.width, wolf.width(art))
-  -- Head row by row, eyes dark until the whole wolf is there.
-  local eyeCells = {}
-  for lineNumber, line in ipairs(art.lines) do
-    local row = top + lineNumber - 1
-    self:text(left, row, line, COLORS.text, COLORS.background)
-    local eyeMask = art.eyes[lineNumber] or ""
-    for maskColumn = 1, #eyeMask do
-      if eyeMask:sub(maskColumn, maskColumn) == "e" then
-        local glyph = util.sub(line, maskColumn, maskColumn)
-        eyeCells[#eyeCells + 1] = { column = left + maskColumn - 1, row = row, glyph = glyph }
-        self:text(left + maskColumn - 1, row, glyph, COLORS.faint, COLORS.background)
-      end
-    end
-    os.sleep(0.03)
-  end
-  os.sleep(0.2)
-  for _, eye in ipairs(eyeCells) do self:text(eye.column, eye.row, eye.glyph, COLORS.amber, COLORS.background) end
-
-  local titleRow = top + artRows + 1
+  local top = math.max(1, math.floor((self.height - 6) / 2) + 1)
+  local titleRow = top
   local title = "N U C L E A R    C O N T R O L"
   self:text(centeredColumn(self.width, #title), titleRow, title, COLORS.accent, COLORS.background)
   local subtitle = "GregTech: New Horizons reactor management  -  v" .. version
@@ -167,7 +145,6 @@ function UI:splash(version)
   local barWidth = math.min(50, self.width - 4)
   local barColumn = centeredColumn(self.width, barWidth)
   local barRow = titleRow + 3
-  local startedAt = util.now()
   local ui = self
   local splash = {}
   function splash.step(statusText, fraction)
@@ -180,8 +157,6 @@ function UI:splash(version)
   end
   function splash.finish()
     splash.step("Ready", 1)
-    local remaining = ui.cfg.ui.splashSeconds - (util.now() - startedAt)
-    if remaining > 0 then os.sleep(remaining) end
     ui.cache = {}
   end
   splash.step("Starting", 0)

@@ -78,7 +78,7 @@ Every OpenComputers call to a reactor or transposer costs one game tick, so one 
 
 ### Coordinator (one for everything)
 
-- **Computer:** tier-3 case, CPU, memory and graphics card, a tier-3 screen with keyboard, a hard disk, and a **wireless network card**.
+- **Computer:** tier-3 case, CPU, memory and graphics card, a tier-3 screen with keyboard, a hard disk, and a **wireless network card**. If it is also your install computer, an **internet card** too.
 - **Adapter on the LSC controller** (the MFU upgrade reaches up to 16 blocks).
 - **Adapter on the vacuum freezer controller.** Several freezers are fine.
 - **Glasses terminal** with your AR glasses linked to it. Another player can link to the same terminal.
@@ -87,24 +87,32 @@ Tier-2 wireless cards reach 400 blocks. Racks further away (or in another dimens
 
 ## Installation
 
-The program is the `nc` folder. Every disk gets the whole folder; `nc-install` decides what the machine does.
+The program is the `nc` folder. Every disk gets the whole folder; `nc-install` decides what the machine does. `nc-get` downloads it from GitHub, so you never copy files by hand.
 
-### 1. Get the folder onto one computer
+### 1. Get `nc-get` onto the install computer
 
-Copy `nc` to `/home/nc` on a computer's disk. The easiest way is through the world save: `saves/<world>/opencomputers/<disk address>/home/nc`. That computer can be the coordinator.
+The install computer is the one where you prepare the disks; it can be the coordinator. It needs an **internet card**. The servers don't: they get their disks ready-made.
+
+Once, on that computer:
+
+    wget https://raw.githubusercontent.com/TheAshenWolf/GTNH-OC-Nuclear-Control/development/nc-get.lua /home/bin/nc-get.lua
+
+`/home/bin` is on OpenOS's command path, so from now on it is just `nc-get`, from any folder. No alias needed.
+
+`nc-get` alone downloads (or updates) the program into `/home/nc`. Nothing is written unless every file downloaded, so a broken connection can't leave half an update. It keeps your edited `config.lua`; `nc-get -c` replaces it with the repository's. `--branch=name` downloads another branch.
 
 ### 2. Prepare the worker disks
 
-On that computer, for each server:
+On the install computer, for each server:
 
 1. Put a blank hard disk into the computer.
 2. Run `install` (OpenOS's installer) and pick the new disk, to put OpenOS on it.
 3. Find where the new disk is mounted with `ls /mnt`; each disk is listed by the start of its address.
 4. Run:
 
-       /home/nc/nc-install worker /mnt/1a2/
+       nc-get worker /mnt/1a2/
 
-   This copies the program and sets it to start at boot (as an OpenOS `rc` service, so it works without a screen).
+   This downloads the latest version, copies it onto the disk and sets it to start at boot (as an OpenOS `rc` service, so it works without a screen). `/home/nc/nc-install worker /mnt/1a2/` does the same without downloading.
 5. Take the disk out and put it into a server, together with an EEPROM and the wireless card.
 
 All worker disks are identical. On its first start, a worker finds its reactors by itself:
@@ -116,11 +124,17 @@ The result is saved, and pairing only runs again when the hardware changes. Reac
 
 ### 3. Set up the coordinator
 
-On the coordinator computer:
+On the coordinator computer (if it isn't the install computer, give it `nc-get` the same way, or a disk prepared with `nc-get coordinator /mnt/…`):
 
-    /home/nc/nc-install coordinator
+    nc-get coordinator
 
-Then reboot. It starts with the wolf, listens for workers, and begins balancing.
+Then reboot. It listens for workers, and begins balancing.
+
+### Updating
+
+Push to GitHub, then on the install computer run `nc-get worker /mnt/…` for each worker disk (servers have no internet card, so their disks go back through the install computer) and `nc-get coordinator` on the coordinator. Learned state (pairing, hull heat, fleet order) stays on each disk.
+
+GitHub caches raw files for a few minutes, so an update pushed just now may still download the previous version.
 
 ### 4. First-time checks in game
 
@@ -182,12 +196,15 @@ Change the config on every disk, then restart the machines.
 | `nc-worker.lua` | worker (started by the rc service) |
 | `nc-coordinator.lua` | coordinator (started from `/home/.shrc`) |
 | `nc-install.lua` | sets a disk up as worker or coordinator |
+| `files.lua` | every file of the program; `nc-get` downloads exactly these, so add new files here |
 | `nc-inspect.lua` | read-only check of what a worker sees |
 | `config.lua` | settings |
 | `lib/nc/design.lua` | the layout grid and the designs table |
 | `worker-pairing.lua`, `worker-heat.lua` | written by a worker: its pairing and learned hull heat |
 | `coordinator-fleet.lua` | written by the coordinator: worker order (edit to reorder reactors) and disabled reactors |
 | `nc.log` | log |
+
+`nc-get.lua` in the repository root is the downloader; it lives in `/home/bin` on the install computer and updates itself.
 
 The `hud.lua` and `config.lua` in the repository root are the plain power display (GTNH-PowerDisplay with mirroring and net rate). They're separate from this program.
 
