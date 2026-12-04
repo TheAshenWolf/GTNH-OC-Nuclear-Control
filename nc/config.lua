@@ -74,7 +74,9 @@ return {
     balancer = "optimizer",
     optimizer = {
       targetPct = 0.60,
-      horizonSeconds = 600,           -- how fast to steer back to targetPct
+      bandPct = 0.10,                 -- at targetPct - bandPct every reactor runs, at targetPct + bandPct none;
+                                      -- in between, the drain plus or minus a share of the rest
+      deadbandPct = 0.02,             -- this close to targetPct, run just what covers the drain
       minDwellSeconds = 20,           -- change the running count at most this often; each change goes
                                       -- straight to the number needed (2 -> 7 or 7 -> 3)
       emergencyLowPct = 0.15,         -- below this every available reactor runs

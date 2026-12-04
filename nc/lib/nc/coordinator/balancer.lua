@@ -1,7 +1,8 @@
 -- Decides which reactors may run, across all workers.
 --   "optimizer": run only as many reactors as the LSC needs. The measured net flow into the
---                LSC tells how much the reactors over- or under-supply; a correction steers the
---                charge toward targetPct over horizonSeconds. At most every minDwellSeconds
+--                LSC tells what the drain is; at targetPct the reactors cover exactly that.
+--                Below the target more run, all of them at targetPct - bandPct; above it fewer,
+--                none at targetPct + bandPct. At most every minDwellSeconds
 --                the running count jumps straight to the number needed (2 -> 7, or 7 -> 3),
 --                always in the fixed fleet order. The wait lets the LSC reading catch up.
 --   "threshold": everything on, all off at stopAt until resumeAt (like an LSC redstone setup).
@@ -87,10 +88,22 @@ function Balancer:decide(views, lsc, hold, now)
     if view.active then reactorOutput = reactorOutput + expectedOutput(view, typical) end
   end
 
-  -- EU/t the reactors must supply to keep the charge flat, plus a nudge toward targetPct.
-  local baseLoad = reactorOutput - (lsc.flow or 0)
-  local correction = (settings.targetPct - lsc.pct) * lsc.capacity / (settings.horizonSeconds * 20)
-  local neededEU = math.max(0, baseLoad + correction)
+  -- EU/t the reactors must supply to keep the charge flat (the drain)...
+  local baseLoad = math.max(0, reactorOutput - (lsc.flow or 0))
+  -- ...then a push toward targetPct, measured against what the whole fleet can give.
+  local fleetOutput = 0
+  for _, view in ipairs(candidates) do fleetOutput = fleetOutput + expectedOutput(view, typical) end
+  -- Within deadbandPct of the target only the drain is covered, so a drain that falls between
+  -- two reactor counts doesn't make the count hop back and forth.
+  local distance = settings.targetPct - lsc.pct
+  local beyond = math.max(0, math.abs(distance) - settings.deadbandPct)
+  local offset = util.clamp((distance < 0 and -beyond or beyond) / (settings.bandPct - settings.deadbandPct), -1, 1)
+  local neededEU
+  if offset >= 0 then
+    neededEU = baseLoad + offset * math.max(0, fleetOutput - baseLoad)
+  else
+    neededEU = baseLoad * (1 + offset)
+  end
 
   local targetCount, coveredEU = 0, 0
   local byPreference = {}

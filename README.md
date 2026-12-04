@@ -16,7 +16,7 @@ Safety never depends on the coordinator or the network. Every server shuts its o
 - **Heat:**
   - **Hot designs (MOX, HD Plutonium):** the preheated hull must never rise. Each reactor's steady heat is learned and saved. A rise of more than 30 heat units, or reaching 99.5%, trips the reactor, and it stays off until you reset it.
   - **Cold designs:** they trip above 5% hull heat.
-- **Balancing:** the coordinator runs only as many reactors as the LSC needs, in a fixed order. At most every 20 s it jumps straight to the number needed (2 -> 7, or 7 -> 3). Above 90% charge everything holds until 80%.
+- **Balancing:** the coordinator aims for 60% charge. At 60% it runs just enough reactors to cover the drain; below that it adds more, all of them at 50%; above it fewer, none at 70%. At most every 20 s it jumps straight to the number needed (2 -> 7, or 7 -> 3), in a fixed order. Above 90% charge everything holds until 80%.
 - **If the coordinator goes silent,** workers keep their last orders for 5 minutes, then switch everything off.
 - **AR glasses HUD:**
   - your LSC power bar
@@ -194,7 +194,7 @@ A few things could not be verified outside the game. `nc-inspect` shows all of t
 
 Everything is in `nc/config.lua`, commented, and shared by workers and the coordinator. The settings you're most likely to change:
 
-- **Balancing:** `coordinator.stopAt` / `resumeAt`, `coordinator.balancer` (`"optimizer"` or `"threshold"`), `optimizer.targetPct`.
+- **Balancing:** `coordinator.stopAt` / `resumeAt`, `coordinator.balancer` (`"optimizer"` or `"threshold"`), `optimizer.targetPct` and `optimizer.bandPct` (how far from the target all or none run).
 - **Coordinator silence:** `worker.coordinatorTimeoutSeconds`, how long workers keep their orders without it.
 - **Coolant and heat:** `coolant.replaceBelowDurability` (0.30) and `heat.hotRiseTolerance` (30).
 - **HUD:** everything under `hud`. The power bar options match GTNH-PowerDisplay's `config.lua`.
