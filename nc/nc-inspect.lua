@@ -122,7 +122,7 @@ if transposerCount == 0 then say("No transposer connected.") end
 
 say("")
 say("Reactor adapters:")
-for _, componentType in ipairs({ "reactor_chamber", "reactor" }) do
+for _, componentType in ipairs({ "reactor_chamber", "reactor", "reactor_redstone_port" }) do
   for address in component.list(componentType, true) do
     local proxy = component.proxy(address)
     local heatOk, heat = pcall(proxy.getHeat)

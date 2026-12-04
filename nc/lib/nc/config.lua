@@ -66,7 +66,7 @@ config.defaults = {
     optimizer = {
       targetPct = 0.60,
       horizonSeconds = 600,
-      minDwellSeconds = 60,
+      minDwellSeconds = 20,
       emergencyLowPct = 0.15,
       smoothing = 0.2,
     },

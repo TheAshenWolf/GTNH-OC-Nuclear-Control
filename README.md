@@ -16,7 +16,7 @@ Safety never depends on the coordinator or the network. Every server shuts its o
 - **Heat:**
   - **Hot designs (MOX, HD Plutonium):** the preheated hull must never rise. Each reactor's steady heat is learned and saved. A rise of more than 30 heat units, or reaching 99.5%, trips the reactor, and it stays off until you reset it.
   - **Cold designs:** they trip above 5% hull heat.
-- **Balancing:** the coordinator runs only as many reactors as the LSC needs, switching one at a time in a fixed order. Above 90% charge everything holds until 80%.
+- **Balancing:** the coordinator runs only as many reactors as the LSC needs, in a fixed order. At most every 20 s it jumps straight to the number needed (2 -> 7, or 7 -> 3). Above 90% charge everything holds until 80%.
 - **If the coordinator goes silent,** workers keep their last orders for 5 minutes, then switch everything off.
 - **AR glasses HUD:**
   - your LSC power bar

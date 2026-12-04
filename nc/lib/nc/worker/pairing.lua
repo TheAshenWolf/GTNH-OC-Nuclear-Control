@@ -10,7 +10,9 @@ local design = require("nc.design")
 local pairing = {}
 
 local STATE_NAME = "worker-pairing"
-local REACTOR_TYPES = { "reactor_chamber", "reactor" }
+-- An adapter on the reactor core, a chamber or a redstone port: same functions on all three.
+local REACTOR_TYPES = { "reactor_chamber", "reactor", "reactor_redstone_port" }
+pairing.REACTOR_TYPES = REACTOR_TYPES
 
 local function adapters()
   local found = {}
@@ -239,18 +241,42 @@ function pairing.discover(cfg, log)
   log = log or function() end
   local entries, problems = {}, {}
   local freeAdapters = adapters()
-  for _, transposerAddress in ipairs(transposers()) do
+  local transposerList = transposers()
+  log("info", string.format("pairing sees %d transposer%s and %d reactor adapter%s", #transposerList,
+    #transposerList == 1 and "" or "s", #freeAdapters, #freeAdapters == 1 and "" or "s"))
+  if #transposerList == 0 and #freeAdapters == 0 then
+    -- Nothing at all: usually the server is not connected to the reactors' cable.
+    local seen = {}
+    for _, componentType in component.list() do seen[componentType] = true end
+    local names = {}
+    for componentType in pairs(seen) do names[#names + 1] = componentType end
+    table.sort(names)
+    problems[#problems + 1] = "no transposer and no reactor adapter visible (rack side not connected to the "
+      .. "reactor cable?). Components seen: " .. table.concat(names, ", ")
+  end
+  for _, transposerAddress in ipairs(transposerList) do
     local transposer = component.proxy(transposerAddress)
     local reactorSides, storageSides = {}, {}
+    local sideNotes = {}
     for side = 0, 5 do
       local size = inventory.size(transposer, side)
       if size and size > 0 then
+        sideNotes[#sideNotes + 1] = string.format("%s %s (%d slots)", config.SIDE_LABEL[side],
+          tostring(inventory.name(transposer, side)), size)
         if isReactorSide(transposer, side, size) then
           reactorSides[#reactorSides + 1] = side
         else
           storageSides[#storageSides + 1] = side
         end
       end
+    end
+    if #reactorSides == 0 then
+      problems[#problems + 1] = string.format("transposer %s has no %d-slot reactor next to it; it sees: %s",
+        util.shortAddr(transposerAddress), design.SLOT_COUNT,
+        #sideNotes > 0 and table.concat(sideNotes, ", ") or "no inventory")
+    elseif #storageSides == 0 then
+      problems[#problems + 1] = string.format("transposer %s touches a reactor but no interface or chest",
+        util.shortAddr(transposerAddress))
     end
     for _, reactorSide in ipairs(reactorSides) do
       local label = util.shortAddr(transposerAddress) .. " side " .. config.SIDE_LABEL[reactorSide]

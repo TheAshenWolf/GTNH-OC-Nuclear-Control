@@ -1,8 +1,9 @@
 -- Decides which reactors may run, across all workers.
 --   "optimizer": run only as many reactors as the LSC needs. The measured net flow into the
 --                LSC tells how much the reactors over- or under-supply; a correction steers the
---                charge toward targetPct over horizonSeconds. One reactor is switched at a time,
---                at most every minDwellSeconds, always in the fixed fleet order.
+--                charge toward targetPct over horizonSeconds. At most every minDwellSeconds
+--                the running count jumps straight to the number needed (2 -> 7, or 7 -> 3),
+--                always in the fixed fleet order. The wait lets the LSC reading catch up.
 --   "threshold": everything on, all off at stopAt until resumeAt (like an LSC redstone setup).
 -- In both modes nothing runs while the battery is on hold (stopAt .. resumeAt).
 local util = require("nc.util")
@@ -101,17 +102,14 @@ function Balancer:decide(views, lsc, hold, now)
     targetCount = targetCount + 1
   end
 
-  -- Step one reactor at a time toward targetCount.
+  -- Straight to targetCount, both ways, then wait for the LSC reading to show the result.
   local selected = {}
   for _, view in ipairs(running) do selected[#selected + 1] = view end
-  if now - self.lastChange >= settings.minDwellSeconds then
-    if targetCount > #selected and idle[1] then
-      selected[#selected + 1] = idle[1]
-      self.lastChange = now
-    elseif targetCount < #selected then
-      selected[#selected] = nil
-      self.lastChange = now
-    end
+  local canGrow = targetCount > #selected and idle[1] ~= nil
+  if (canGrow or targetCount < #selected) and now - self.lastChange >= settings.minDwellSeconds then
+    while #selected < targetCount and idle[1] do selected[#selected + 1] = table.remove(idle, 1) end
+    while #selected > targetCount do selected[#selected] = nil end
+    self.lastChange = now
   end
   self.info = { neededEU = neededEU, targetCount = targetCount, running = #selected }
   self.selected = setOf(selected)

@@ -354,12 +354,13 @@ function Hud:updateStrip(glass, app)
   local freezerText = "freezer ?"
   local freezers = app.machines.freezers
   if #freezers > 0 then
-    local anyMaintenance, anyWorking = false, false
+    -- Working/idle changes between every batch of cells, so only problems are shown.
+    local anyMaintenance, anyOffline = false, false
     for _, freezer in ipairs(freezers) do
       if freezer.maintenance then anyMaintenance = true end
-      if freezer.working then anyWorking = true end
+      if not freezer.online then anyOffline = true end
     end
-    freezerText = anyMaintenance and "freezer MAINT" or (anyWorking and "freezer working" or "freezer idle")
+    freezerText = anyMaintenance and "freezer MAINT" or (anyOffline and "freezer offline" or "freezer ok")
   end
   -- Rod stock with how long it lasts at the current burn rate.
   local rodText = supply.rodStockSeconds

@@ -75,7 +75,8 @@ return {
     optimizer = {
       targetPct = 0.60,
       horizonSeconds = 600,           -- how fast to steer back to targetPct
-      minDwellSeconds = 60,           -- at most one reactor switched per this many seconds
+      minDwellSeconds = 20,           -- change the running count at most this often; each change goes
+                                      -- straight to the number needed (2 -> 7 or 7 -> 3)
       emergencyLowPct = 0.15,         -- below this every available reactor runs
       smoothing = 0.2,
     },
