@@ -33,6 +33,7 @@ config.defaults = {
     maxCheckSeconds = 10,
     minCheckSeconds = 1,
     inputRefreshSeconds = 15,
+    interfaceSlots = { freshCells = { 1, 2, 3, 4 }, dump = { 5, 6, 7, 8 }, rods = { 9 } },
     defaultSides = nil,
   },
 
@@ -51,7 +52,7 @@ config.defaults = {
   },
 
   fuel = {
-    warnBelow = 40,
+    warnBelow = 20,
   },
 
   coordinator = {

@@ -10,6 +10,7 @@ local component = require("component")
 local config = require("nc.config")
 local inventory = require("nc.inventory")
 local design = require("nc.design")
+local cfg = config.load(dir)
 
 local lines = {}
 local function say(format, ...)
@@ -75,7 +76,7 @@ for address in component.list("transposer", true) do
   local transposer = component.proxy(address)
   say("")
   say("Transposer %s  swap: %s", address, inventory.hasSwap(transposer) and "yes" or "NO (needs GTNH 2.9+)")
-  local reactorSides, storage = {}, {}
+  local reactorSides, storage, storageSides = {}, {}, {}
   for side = 0, 5 do
     local size = inventory.size(transposer, side)
     if size and size > 0 then
@@ -93,7 +94,23 @@ for address in component.list("transposer", true) do
           else other = other + (stack.size or 1) end
         end
         say("    rods %d, cells %d, other %d", rods, cells, other)
+        storageSides[#storageSides + 1] = { side = side, size = size }
       end
+    end
+  end
+  -- One inventory = an ME interface: show every slot next to the role it has.
+  if #reactorSides > 0 and #storage == 1 then
+    local roleOf = {}
+    for role, slots in pairs(cfg.worker.interfaceSlots) do
+      for _, slot in ipairs(slots) do roleOf[slot] = role end
+    end
+    local interface = storageSides[1]
+    say("  side %s is used as an ME interface:", config.SIDE_LABEL[interface.side])
+    for slot = 1, interface.size do
+      local stack = storage[1][slot]
+      local content = stack and string.format("%dx %s (%s)", stack.size or 1, tostring(stack.label), durabilityText(stack))
+        or "empty"
+      say("    slot %d  %-10s %s", slot, roleOf[slot] or "unused", content)
     end
   end
   for _, reactorSide in ipairs(reactorSides) do

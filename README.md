@@ -10,7 +10,7 @@ Safety never depends on the coordinator or the network. Every server shuts its o
 ## What it does
 
 - **One fixed layout.** Every reactor must match the vacuum reactor grid below. Anything else (a wrong item, a cell where a rod belongs, mixed fuels) is a **layout fault**: the reactor stops and nothing is moved automatically.
-- **Coolant first.** Cells are swapped with `transposer.swap`, so a coolant slot is never empty, before their durability drops below 30%. Hot cells go to the hot-coolant inventory, for the vacuum freezer. Each cell's wear rate is measured, and the next check is timed from it.
+- **Coolant first.** Cells are swapped with `transposer.swap`, so a coolant slot is never empty, before their durability drops below 30%. Hot cells go back into ME (or a hot-cell chest) for the vacuum freezer. Each cell's wear rate is measured, and the next check is timed from it.
 - **Coolant problems stop the reactor:** an empty cell slot stops it at once, and so does a cell that can't be swapped before it would burn out.
 - **Fuel rods** are swapped when depleted, a few per loop, so a full 40-rod refuel never delays coolant work.
 - **Heat:**
@@ -54,14 +54,24 @@ Every OpenComputers call to a reactor or transposer costs one game tick, so one 
 ### Each reactor (16 per block)
 
 ```
-                 [ rods ]                 fresh quad rods in, depleted rods out
-                    |
- [ fresh cells ] - TRANSPOSER - [ hot cells ]  -> vacuum freezer
-                    |
-            [ REACTOR CHAMBER ] - ADAPTER
+ [ ME INTERFACE ] - TRANSPOSER - cable to the server
+                        |
+                [ REACTOR CHAMBER ] - ADAPTER
 ```
 
-- **One transposer** touching a reactor chamber and three inventories: rods, fresh cells, hot cells. Chests or ME interfaces work; avoid drawers and barrels.
+- **One transposer** touching the reactor chamber and **one ME interface**, and no other inventory. The interface must be the only inventory next to the transposer; that is how the worker knows to use its slots like this:
+
+  | Interface slot | Configure | Used for |
+  | --- | --- | --- |
+  | 1-4 | fresh coolant cells | cells are swapped in from here |
+  | 5-8 | nothing | dump: hot cells and depleted rods go here, and the interface passes them into ME |
+  | 9 | fuel rods, 40 | rods are taken from here |
+
+  The slot numbers can be changed in `worker.interfaceSlots`. Hot cells end up in ME, so the vacuum freezer gets them from there (an export bus or a pattern).
+
+  An interface shows at most four fresh cells at a time, so a reactor may start with four in reach (`coolant.reserve` is capped at the number of cell slots); ME refills them within a second or so. That is plenty for MOX, where swaps are spread out. The Core, with every cell due within seconds of the others, would want more cell slots or the three-chest setup.
+- **Instead of an interface,** three separate inventories still work: rods, fresh cells, hot cells. The worker tells them apart by their contents. Avoid drawers and barrels.
+
 - **One adapter** touching the same reactor.
 - **Remove any old redstone control** from the reactors (LSC cut-off, timers). The program switches reactors itself, and a redstone signal would override it. A reactor that ignores the off command is reported on the screen.
 
@@ -118,7 +128,7 @@ On the install computer, for each server:
 All worker disks are identical. On its first start, a worker finds its reactors by itself:
 
 - **Pairing:** it matches each transposer to the adapter on the same reactor. When reactors look identical, it switches them off and moves one rod out and back to tell them apart.
-- **Sides:** the rods, fresh-cell and hot-cell inventories are recognised from their contents.
+- **Sides:** an interface (the only inventory next to the transposer) is used for everything. Three separate inventories are recognised from their contents.
 
 The result is saved, and pairing only runs again when the hardware changes. Reactors stay **off** until the coordinator answers.
 
@@ -144,6 +154,8 @@ A few things could not be verified outside the game. `nc-inspect` shows all of t
 - **Items are recognised:** no `?` and no "unknown item". If one isn't, adjust the name patterns at the top of `lib/nc/design.lua`.
 - **Cells show a durability** percentage, not "no durability". Without it a worker can't run the reactor and reports a layout fault.
 - **`getSlotInfo(0,0)` names the top-left cell.** Automatic pairing relies on it.
+- **The interface slots read right.** `nc-inspect` lists the interface slot by slot with its role: cells in 1-4, rods in 9, 5-8 empty.
+- **The dump works.** Run one reactor briefly and watch a swap: the hot cell must land in a slot 5-8 and then vanish into ME. If the worker reports "hot cell left in interface slot", the transposer couldn't put it into the dump.
 
 ## Using it
 
@@ -163,7 +175,7 @@ A few things could not be verified outside the game. `nc-inspect` shows all of t
   - red: fault, blinking when dangerous
 - **Number under a dot:** fuel % of its rods. While the hull heat is rising, it shows the heat in amber or red instead.
 - **Line 1:** running reactors, reactor EU/t, and how many reactors the load needs.
-- **Line 2:** fresh rods in stock and how long they last at the current burn rate, fresh cells, freezer state. Reactors that all report the same stock are counted as one shared (ME) inventory.
+- **Line 2:** fresh rods in stock and how long they last at the current burn rate, fresh cells, freezer state. Reactors that all report the same stock are counted as one shared (ME) inventory. With interfaces this is what the interfaces hold (40 rods, 4 cells), not what is left in ME.
 - **Banner, in priority order:** worker offline, heat trip, coolant fault, layout fault, reactor offline, then maintenance on the LSC or vacuum freezer.
 
 ### What the states mean
@@ -171,9 +183,9 @@ A few things could not be verified outside the game. `nc-inspect` shows all of t
 | State | Meaning | What to do |
 | --- | --- | --- |
 | RUNNING / STANDBY | fine; standby = not needed right now | - |
-| NO RESERVE | fewer than 14 fresh cells; it won't start | check the freezer and the fresh-cell supply |
+| NO RESERVE | fewer than 14 fresh cells (with an interface: its 4 cell slots aren't all filled); it won't start | check the freezer and the fresh cells in ME |
 | HEAT TRIP | hull rose above its steady heat, or reached the ceiling | find the cause, then double-click to reset |
-| COOLANT | a cell slot was empty, or a cell couldn't be swapped in time | refill fresh cells / empty the hot-cell inventory; clears by itself |
+| COOLANT | a cell slot was empty, or a cell couldn't be swapped in time | get fresh cells into ME / make room for hot cells; clears by itself |
 | LAYOUT | contents don't match the grid, or an item isn't recognised | fix the reactor by hand; `nc-inspect` shows details |
 | OFFLINE | the adapter or transposer can't be reached | check the cable and the server |
 | LOST | the worker (server) stopped reporting | check the server |

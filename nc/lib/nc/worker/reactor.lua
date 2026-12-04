@@ -1,8 +1,10 @@
 -- One reactor managed by a worker: an adapter (heat, on/off) and a transposer touching the
--- reactor and three inventories:
+-- reactor and either one ME interface or three inventories:
 --   rods         fresh fuel rods in, depleted rods out
 --   coolantIn    fresh coolant cells
 --   coolantOut   hot coolant cells (to the vacuum freezer)
+-- With an interface ("shared": all three roles on one side) worker.interfaceSlots says which
+-- slots hold fresh cells and rods, and which are the dump for hot cells and depleted rods.
 -- Safety rules, in order of importance:
 --   * a coolant slot must never be empty while the reactor runs
 --   * a cell is swapped (atomically) before its durability drops below coolant.replaceBelowDurability
@@ -44,6 +46,10 @@ function Reactor.new(entry, cfg, position, emit, heatMemory)
   self.emit = emit or function() end
   self.heatMemory = heatMemory
   self.sides = entry.sides
+  self.shared = entry.sides.rods == entry.sides.coolantIn and entry.sides.coolantIn == entry.sides.coolantOut
+  local slotRoles = self.shared and cfg.worker.interfaceSlots or {}
+  -- nil = every slot of the inventory
+  self.rodSourceSlots, self.cellSourceSlots, self.dumpSlots = slotRoles.rods, slotRoles.freshCells, slotRoles.dump
   self.key = tostring(entry.transposer) .. ":" .. tostring(entry.sides.reactor)
   self.id = "#" .. position
   self.heat, self.maxHeat, self.heatPct = 0, 10000, 0
@@ -234,7 +240,57 @@ function Reactor:readInputs(force, now)
   else
     self.hotCoolant, self.hotCoolantSize = readSide(sides.coolantOut)
   end
+  if self.shared then self:clearStrays() end
   self:updateStock()
+end
+
+-- The given slot list, or every slot up to size.
+local function slotsOf(list, size)
+  local slots = {}
+  if list then
+    for _, slot in ipairs(list) do
+      if slot <= size then slots[#slots + 1] = slot end
+    end
+  else
+    for slot = 1, size do slots[slot] = slot end
+  end
+  return slots
+end
+
+-- A free dump slot of the interface, marked in `taken` so one pass doesn't use it twice.
+-- Three inventories have no dump slots: nil means "any slot of the hot-cell inventory".
+function Reactor:takeDumpSlot(taken)
+  if not self.shared or not self.hotCoolant then return nil end
+  for _, slot in ipairs(slotsOf(self.dumpSlots, self.hotCoolantSize)) do
+    if self.hotCoolant[slot] == nil and not taken[slot] then
+      taken[slot] = true
+      return slot
+    end
+  end
+  return nil
+end
+
+-- Worn cells or depleted rods left in an interface's fresh slots (a dump move that failed)
+-- go to the dump. The interface usually sends them back into ME on its own.
+function Reactor:clearStrays()
+  local stacks = self.rods
+  if not stacks then return end
+  local taken = {}
+  local sourceSlots = slotsOf(self.cellSourceSlots, self.rodsSize)
+  for _, slot in ipairs(slotsOf(self.rodSourceSlots, self.rodsSize)) do sourceSlots[#sourceSlots + 1] = slot end
+  for _, slot in ipairs(sourceSlots) do
+    local stack = stacks[slot]
+    local durability = stack and design.cellType(stack) and design.durability(stack)
+    local stray = stack and (design.isDepleted(stack)
+      or (durability and durability < self.cfg.coolant.freshAboveDurability))
+    if stray then
+      local dropSlot = self:takeDumpSlot(taken)
+      if not dropSlot then return end
+      if inventory.move(self.transposer, self.sides.rods, self.sides.rods, stack.size or 1, slot, dropSlot) > 0 then
+        stacks[dropSlot], stacks[slot] = stack, nil
+      end
+    end
+  end
 end
 
 -- Source slots of fresh items, one entry per item.
@@ -242,7 +298,7 @@ function Reactor:freshRodSlots()
   local slots = {}
   local currentDesign = self.design
   if not self.rods or not currentDesign then return slots end
-  for slot = 1, self.rodsSize do
+  for _, slot in ipairs(slotsOf(self.rodSourceSlots, self.rodsSize)) do
     local stack = self.rods[slot]
     local rodType = design.rodType(stack)
     if rodType and rodType.id == currentDesign.rod then
@@ -256,7 +312,7 @@ function Reactor:freshCellSlots()
   local slots = {}
   local currentDesign = self.design
   if not self.freshCoolant or not currentDesign then return slots end
-  for slot = 1, self.freshCoolantSize do
+  for _, slot in ipairs(slotsOf(self.cellSourceSlots, self.freshCoolantSize)) do
     local stack = self.freshCoolant[slot]
     local cellType = design.cellType(stack)
     if cellType and cellType.id == currentDesign.cell and not self.quarantine[slot] then
@@ -273,7 +329,21 @@ function Reactor:updateStock()
   self.stats.freshRods = #self:freshRodSlots()
   self.stats.freshCells = #self:freshCellSlots()
   self.stats.rodsFree = self.rods and inventory.countFree(self.rods, self.rodsSize) or 0
-  self.stats.hotFree = self.hotCoolant and inventory.countFree(self.hotCoolant, self.hotCoolantSize) or 0
+  local hotFree = 0
+  if self.hotCoolant then
+    for _, slot in ipairs(slotsOf(self.dumpSlots, self.hotCoolantSize)) do
+      if self.hotCoolant[slot] == nil then hotFree = hotFree + 1 end
+    end
+  end
+  self.stats.hotFree = hotFree
+end
+
+-- Fresh cells that must be in reach before an idle reactor may start. An interface only
+-- shows as many cells as it has fresh-cell slots; ME refills them.
+function Reactor:reserveNeeded()
+  local reserve = self.cfg.coolant.reserve
+  if self.shared and self.cellSourceSlots then return math.min(reserve, #self.cellSourceSlots) end
+  return reserve
 end
 
 -- Expected durability loss per second of a cell while running, before it was measured.
@@ -434,8 +504,10 @@ function Reactor:serviceCoolant(now)
 
   self:readInputs(true, now)
   local freshSlots = self:freshCellSlots()
-  local separateOutput = self.sides.coolantOut ~= self.sides.coolantIn
+  -- The hot cell lands where the fresh one was; it then moves on to the hot-cell inventory or dump.
+  local moveOut = self.shared or self.sides.coolantOut ~= self.sides.coolantIn
   local hotFree = self.stats.hotFree
+  local dumpTaken = {}
   local nextFresh = 1
   local remaining = {}
   local swapped = 0
@@ -445,13 +517,25 @@ function Reactor:serviceCoolant(now)
     local done = false
     if source and task.empty then
       done = inventory.move(self.transposer, self.sides.coolantIn, self.sides.reactor, 1, source, task.slot) == 1
-    elseif source and (hotFree > 0 or not separateOutput) and (sourceStack.size or 1) == 1 then
+    elseif source and (hotFree > 0 or not moveOut or self.shared) and (sourceStack.size or 1) == 1 then
+      -- With an interface a full dump doesn't block the swap: the hot cell can wait in the
+      -- fresh slot it came from, which is safer than letting the reactor cell burn out.
       done = inventory.swap(self.transposer, self.sides.reactor, self.sides.coolantIn, task.slot, source)
-      if done and separateOutput then
+      if done and moveOut then
         hotFree = hotFree - 1
-        if inventory.move(self.transposer, self.sides.coolantIn, self.sides.coolantOut, 1, source) ~= 1 then
-          self.quarantine[source] = true
-          self.emit("warn", self.id .. " hot cell stuck in the fresh coolant inventory")
+        local dropSlot = self:takeDumpSlot(dumpTaken)
+        local moved = 0
+        if dropSlot or not self.shared then
+          moved = inventory.move(self.transposer, self.sides.coolantIn, self.sides.coolantOut, 1, source, dropSlot)
+        end
+        if moved ~= 1 then
+          if self.shared then
+            -- Not counted as fresh (worn); clearStrays or the interface itself moves it on.
+            self.emit("warn", string.format("%s hot cell left in interface slot %d", self.id, source))
+          else
+            self.quarantine[source] = true
+            self.emit("warn", self.id .. " hot cell stuck in the fresh coolant inventory")
+          end
         end
       end
     end
@@ -501,10 +585,12 @@ function Reactor:serviceRods(now, budget)
   end
   local report = self.report
   if #report.depletedRodSlots == 0 and #report.emptyRodSlots == 0 then return 0 end
-  self:readInputs(false, now)
+  -- An interface's dump slots change by themselves: read it fresh.
+  self:readInputs(self.shared, now)
   local freshSlots = self:freshRodSlots()
   local nextFresh = 1
   local used = 0
+  local dumpTaken = {}
   local function take(slot, depleted)
     local source = freshSlots[nextFresh]
     if not source then return false end
@@ -512,6 +598,12 @@ function Reactor:serviceRods(now, budget)
     local done
     if not depleted then
       done = inventory.move(self.transposer, self.sides.rods, self.sides.reactor, 1, source, slot) == 1
+    elseif self.shared then
+      -- Depleted rod into a dump slot, then a fresh one in. An empty rod slot is harmless.
+      local dropSlot = self:takeDumpSlot(dumpTaken)
+      done = dropSlot ~= nil
+        and inventory.move(self.transposer, self.sides.reactor, self.sides.rods, 1, slot, dropSlot) == 1
+        and inventory.move(self.transposer, self.sides.rods, self.sides.reactor, 1, source, slot) == 1
     elseif (sourceStack.size or 1) == 1 then
       -- The depleted rod lands where the fresh one was.
       done = inventory.swap(self.transposer, self.sides.reactor, self.sides.rods, slot, source)
@@ -557,7 +649,7 @@ function Reactor:canRun()
   if not self.online or not self.design or not self.stacks then return false end
   if #self.layoutProblems > 0 or self.heatTrip or self.coolantFault or self:hasEmptyCellSlot() then return false end
   -- Do not start a reactor that could not get through its next coolant swap.
-  if not self.active and (self.stats.freshCells or 0) < self.cfg.coolant.reserve then return false end
+  if not self.active and (self.stats.freshCells or 0) < self:reserveNeeded() then return false end
   return true
 end
 
@@ -595,11 +687,15 @@ function Reactor:updateFlags(now)
   if self.rods and (stats.freshRods or 0) < self.cfg.fuel.warnBelow then
     self:flag("warn", string.format("fuel stock low: %d fresh rods", stats.freshRods or 0))
   end
-  if self.freshCoolant and (stats.freshCells or 0) < self.cfg.coolant.reserve then
-    self:flag("warn", string.format("coolant stock %d/%d", stats.freshCells or 0, self.cfg.coolant.reserve))
+  if self.freshCoolant and (stats.freshCells or 0) < self:reserveNeeded() then
+    self:flag("warn", string.format("coolant stock %d/%d", stats.freshCells or 0, self:reserveNeeded()))
   end
-  if self.hotCoolant and self.sides.coolantOut ~= self.sides.coolantIn and (stats.hotFree or 0) == 0 then
-    self:flag("warn", "hot coolant inventory full")
+  if self.hotCoolant and (stats.hotFree or 0) == 0 then
+    if self.shared then
+      self:flag("warn", "interface dump slots full (is ME taking items?)")
+    elseif self.sides.coolantOut ~= self.sides.coolantIn then
+      self:flag("warn", "hot coolant inventory full")
+    end
   end
   if (self.coolantBacklog or 0) > 0 and not self.coolantFault then
     self:flag("warn", self.coolantBacklog .. " cell(s) due, waiting for fresh cells")
@@ -614,7 +710,7 @@ function Reactor:state()
   if self.coolantFault then return "COOLANT", "crit" end
   if not self.design then return "UNKNOWN", "crit" end
   if self.active then return "RUNNING", "ok" end
-  if (self.stats.freshCells or 0) < self.cfg.coolant.reserve then return "NO RESERVE", "warn" end
+  if (self.stats.freshCells or 0) < self:reserveNeeded() then return "NO RESERVE", "warn" end
   return "STANDBY", "dim"
 end
 

@@ -24,7 +24,15 @@ return {
     maxCheckSeconds = 10,             -- longest gap between checks of a running reactor
     minCheckSeconds = 1,              -- shortest gap (cells close to the replace line)
     inputRefreshSeconds = 15,         -- how often the input/output inventories are counted
-    -- Used only when pairing cannot tell the inventories apart (e.g. all empty):
+    -- One ME interface for everything: when it is the only inventory next to a reactor's
+    -- transposer, its slots are used like this.
+    interfaceSlots = {
+      freshCells = { 1, 2, 3, 4 },    -- stock fresh coolant cells here
+      dump = { 5, 6, 7, 8 },          -- leave empty: hot cells and depleted rods, the interface sends them into ME
+      rods = { 9 },                   -- stock fresh fuel rods here
+    },
+    -- Three separate inventories instead (rods, fresh cells, hot cells) are told apart by their
+    -- contents. Used only when that fails (e.g. all empty):
     -- defaultSides = { rods = "north", coolantIn = "east", coolantOut = "west" },
   },
 
@@ -34,6 +42,7 @@ return {
     freshAboveDurability = 0.98,      -- cells in the fresh inventory count as fresh above this
     safetySeconds = 10,               -- also swap / stop when a cell would burn out within this time
     reserve = 14,                     -- fresh cells needed before an idle reactor may start
+                                      -- (with an interface: at most its fresh-cell slots)
   },
 
   heat = {
@@ -47,7 +56,7 @@ return {
   },
 
   fuel = {
-    warnBelow = 40,                   -- warn when a rods inventory holds fewer fresh rods (one refuel = 40)
+    warnBelow = 20,                   -- warn when fewer fresh rods are in reach (a full refuel is 40)
   },
 
   ----------------------------------------------------------------------------

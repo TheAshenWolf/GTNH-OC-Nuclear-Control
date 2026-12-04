@@ -91,7 +91,13 @@ local function describeContents(stacks)
 end
 
 -- Returns { rods, coolantIn, coolantOut } or nil + reason.
+-- A single inventory (an ME interface) takes all three roles; its slots are split by
+-- worker.interfaceSlots.
 local function guessRoles(transposer, storageSides, cfg)
+  if #storageSides == 1 then
+    local side = storageSides[1]
+    return { rods = side, coolantIn = side, coolantOut = side }
+  end
   local candidates = {}
   for _, side in ipairs(storageSides) do
     local stacks = inventory.read(transposer, side) or {}
@@ -190,10 +196,18 @@ end
 
 -- Identical reactors: switch the candidates off, move one fuel rod out and back,
 -- and see which adapter noticed. Only rods are moved; an empty cell slot would heat the hull.
-local function identifyByProbe(transposer, reactorSide, rodsSide, stacks, candidates)
+-- With an interface the rod goes into a dump slot; the interface may pass it on into ME before
+-- it can be moved back. The reactor then misses one rod until the worker refuels it.
+local function identifyByProbe(transposer, reactorSide, rodsSide, stacks, candidates, probeSlots)
   local rodsStacks, rodsSize = inventory.read(transposer, rodsSide)
   if not rodsStacks then return nil end
-  local freeSlot = inventory.freeSlots(rodsStacks, rodsSize)[1]
+  local freeSlot
+  for _, slot in ipairs(probeSlots or inventory.freeSlots(rodsStacks, rodsSize)) do
+    if rodsStacks[slot] == nil then
+      freeSlot = slot
+      break
+    end
+  end
   local probeSlot
   for _, slot in ipairs(design.rodSlots) do
     if stacks[slot] then
@@ -252,7 +266,9 @@ function pairing.discover(cfg, log)
             adapterAddress = pool[1]
           elseif #pool > 0 then
             log("info", label .. ": identical reactors, identifying by moving one rod")
-            adapterAddress = identifyByProbe(transposer, reactorSide, roles.rods, stacks, pool)
+            local shared = roles.rods == roles.coolantOut
+            adapterAddress = identifyByProbe(transposer, reactorSide, roles.rods, stacks, pool,
+              shared and cfg.worker.interfaceSlots.dump or nil)
           end
         end
       end
@@ -271,9 +287,14 @@ function pairing.discover(cfg, log)
           transposer = transposerAddress, adapter = adapterAddress,
           sides = { reactor = reactorSide, rods = roles.rods, coolantIn = roles.coolantIn, coolantOut = roles.coolantOut },
         }
-        log("info", string.format("%s paired with adapter %s (rods %s, fresh %s, hot %s)", label,
-          util.shortAddr(adapterAddress), config.SIDE_LABEL[roles.rods], config.SIDE_LABEL[roles.coolantIn],
-          config.SIDE_LABEL[roles.coolantOut]))
+        if roles.rods == roles.coolantOut then
+          log("info", string.format("%s paired with adapter %s (interface %s)", label,
+            util.shortAddr(adapterAddress), config.SIDE_LABEL[roles.rods]))
+        else
+          log("info", string.format("%s paired with adapter %s (rods %s, fresh %s, hot %s)", label,
+            util.shortAddr(adapterAddress), config.SIDE_LABEL[roles.rods], config.SIDE_LABEL[roles.coolantIn],
+            config.SIDE_LABEL[roles.coolantOut]))
+        end
       end
     end
   end
