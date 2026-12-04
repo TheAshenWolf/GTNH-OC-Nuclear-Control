@@ -16,7 +16,7 @@ Safety never depends on the coordinator or the network. Every server shuts its o
 - **Heat:**
   - **Hot designs (MOX, HD Plutonium):** the preheated hull must never rise. Each reactor's steady heat is learned and saved. A rise of more than 30 heat units, or reaching 99.5%, trips the reactor, and it stays off until you reset it.
   - **Cold designs:** they trip above 5% hull heat.
-- **Balancing:** the coordinator aims for 60% charge. At 60% it runs just enough reactors to cover the drain; below that it adds more, all of them at 50%; above it fewer, none at 70%. At most every 20 s it jumps straight to the number needed (2 -> 7, or 7 -> 3), in a fixed order. Above 90% charge everything holds until 80%.
+- **Balancing:** the coordinator aims for 60% charge. The drain comes from the LSC's own EU out (averaged over a minute, so bursty machines don't matter), and what a reactor really delivers is learned from the LSC's EU in, cable losses included. At the target it runs just enough reactors to cover the drain; away from it, it also makes up the missing (or extra) EU within 2 minutes. Everything runs at 50%, nothing at 70%. It jumps straight to the number needed (2 -> 7), in a fixed order: more reactors within 5 s, fewer only after 20 s, only while the LSC is still charging, and only with half a reactor to spare. Above 90% charge everything holds until 80%.
 - **If the coordinator goes silent,** workers keep their last orders for 5 minutes, then switch everything off.
 - **AR glasses HUD:**
   - your LSC power bar
@@ -194,7 +194,7 @@ A few things could not be verified outside the game. `nc-inspect` shows all of t
 
 Everything is in `nc/config.lua`, commented, and shared by workers and the coordinator. The settings you're most likely to change:
 
-- **Balancing:** `coordinator.stopAt` / `resumeAt`, `coordinator.balancer` (`"optimizer"` or `"threshold"`), `optimizer.targetPct` and `optimizer.bandPct` (how far from the target all or none run).
+- **Balancing:** `coordinator.stopAt` / `resumeAt`, `coordinator.balancer` (`"optimizer"` or `"threshold"`), `optimizer.targetPct`, `optimizer.bandPct` (how far from the target all or none run), `optimizer.catchUpSeconds` (how fast the charge is brought back) and `optimizer.drainAverageSeconds`.
 - **Coordinator silence:** `worker.coordinatorTimeoutSeconds`, how long workers keep their orders without it.
 - **Coolant and heat:** `coolant.replaceBelowDurability` (0.30) and `heat.hotRiseTolerance` (30).
 - **HUD:** everything under `hud`. The power bar options match GTNH-PowerDisplay's `config.lua`.

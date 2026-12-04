@@ -131,7 +131,7 @@ function Machines:pollLSC(now)
     lsc.netFlow = averageIn - averageOut - passiveLoss
     lsc.averageIn, lsc.averageOut, lsc.passiveLoss = averageIn, averageOut, passiveLoss
   else
-    lsc.netFlow = nil
+    lsc.netFlow, lsc.averageIn, lsc.averageOut, lsc.passiveLoss = nil, nil, nil, nil
   end
   lsc.flow = lsc.netFlow or lsc.measuredFlow
   lsc.maintenance = findLine(lines, ".maintenance_status.bad") ~= nil

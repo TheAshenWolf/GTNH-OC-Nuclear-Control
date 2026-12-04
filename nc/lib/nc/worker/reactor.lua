@@ -21,6 +21,10 @@ Reactor.__index = Reactor
 local RECONNECT_SECONDS = 10
 local MISMATCH_SECONDS = 5
 local EU_READ_SECONDS = 5
+-- An ME interface restocks a slot within a second or two; recount it this long after taking from it.
+local RESTOCK_SECONDS = 2
+-- A coolant shortage must last this long before it is shown (a swap empties a slot for a moment).
+local STOCK_GRACE_SECONDS = 10
 -- The four cells next to four rods heat up ~1.6x faster than the average from the wiki.
 local HOTTEST_CELL_FACTOR = 0.6
 
@@ -550,6 +554,8 @@ function Reactor:serviceCoolant(now)
     self.emit("info", string.format("%s swapped %d coolant cell%s", self.id, swapped, swapped == 1 and "" or "s"))
     self.nextReadAt = now     -- confirm on the next loop
     self:readInputs(true, now)
+    -- The interface has not restocked yet: count again once it has.
+    if self.shared then self.inputsReadAt = now - self.cfg.worker.inputRefreshSeconds + RESTOCK_SECONDS end
   end
 
   local critical
@@ -688,7 +694,12 @@ function Reactor:updateFlags(now)
     self:flag("warn", string.format("fuel stock low: %d fresh rods", stats.freshRods or 0))
   end
   if self.freshCoolant and (stats.freshCells or 0) < self:reserveNeeded() then
-    self:flag("warn", string.format("coolant stock %d/%d", stats.freshCells or 0, self:reserveNeeded()))
+    self.cellsShortSince = self.cellsShortSince or now
+    if now - self.cellsShortSince >= STOCK_GRACE_SECONDS then
+      self:flag("warn", string.format("coolant stock %d/%d", stats.freshCells or 0, self:reserveNeeded()))
+    end
+  else
+    self.cellsShortSince = nil
   end
   if self.hotCoolant and (stats.hotFree or 0) == 0 then
     if self.shared then
