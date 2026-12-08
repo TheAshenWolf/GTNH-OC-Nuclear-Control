@@ -43,6 +43,7 @@ The design is detected per reactor from its rods and cells (numbers from the GTN
 | Uranium | Uranium Fuel Rod (Quad) | He Coolant Cell (360k) | cold | 442 s | 4 (could be 1) |
 | **MOX** | MOX Fuel Rod (Quad) | He Coolant Cell (360k) | **hot 99%** | 442 s | 4 (could be 1) |
 | HD Plutonium | HD Plutonium Fuel Rod (Quad) | Sp Coolant Cell (540k) | hot 99% | 664 s | 4 (could be 1) |
+| HD Plutonium | HD Plutonium Fuel Rod (Quad) | He Coolant Cell (360k) | hot 99% | 443 s | 4 (could be 1) |
 | Excited Uranium | Ex Uranium Fuel Rod (Quad) | Sp Coolant Cell (1080k) | cold | 83 s | 4 |
 | The Core | The Core | Sp Coolant Cell (1080k) | cold | 15 s | 4 (the limit) |
 | The Core | The Core | Neutronium Heat Capacitor (1G) | cold | 13734 s | 4 (could be 1) |

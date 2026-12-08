@@ -61,6 +61,8 @@ design.DESIGNS = {
   { id = "uranium",   name = "Uranium",          rod = "uranium",     cell = "he360k",     heat = "cold", cellLife = 442,   rodLife = 20000,  eu = 43600 },
   { id = "mox",       name = "MOX",              rod = "mox",         cell = "he360k",     heat = "hot",  cellLife = 442,   rodLife = 10000,  eu = 107910 },
   { id = "hdpu",      name = "HD Plutonium",     rod = "hdplutonium", cell = "sp540k",     heat = "hot",  cellLife = 664,   rodLife = 70000,  eu = 302148 },
+  -- Same heat as MOX, so 360k cells last as long as in MOX: 664 s * 360k / 540k.
+  { id = "hdpu360",   name = "HD Plutonium (360k)", rod = "hdplutonium", cell = "he360k",  heat = "hot",  cellLife = 443,   rodLife = 70000,  eu = 302148 },
   { id = "exu",       name = "Excited Uranium",  rod = "exuranium",   cell = "sp1080k",    heat = "cold", cellLife = 83,    rodLife = 6000,   eu = 1046400 },
   { id = "core",      name = "The Core",         rod = "core",        cell = "sp1080k",    heat = "cold", cellLife = 15,    rodLife = 100000, eu = 4979200 },
   { id = "coreNeut",  name = "The Core (Neut.)", rod = "core",        cell = "neutronium", heat = "cold", cellLife = 13734, rodLife = 100000, eu = 4979200 },
